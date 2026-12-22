@@ -1,0 +1,6 @@
+node_modules/
+.n8n-data/
+.n8n-clean/
+scratch/
+*.log
+package-lock.json

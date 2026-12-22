@@ -1,0 +1,14 @@
+{
+  "name": "replymasters-n8n-portfolio",
+  "private": true,
+  "version": "1.0.0",
+  "description": "ReplyMasters review-response workflow for n8n (portfolio demo, fictional data only)",
+  "scripts": {
+    "import": "n8n import:workflow --input=workflow/replymasters-review-response.json",
+    "publish-workflow": "n8n publish:workflow --id=UWpyIqvuxTzcB27j",
+    "start": "n8n start"
+  },
+  "dependencies": {
+    "n8n": "2.49.9"
+  }
+}

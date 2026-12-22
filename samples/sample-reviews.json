@@ -1,0 +1,8 @@
+[
+  { "id": "ordinary-positive", "business": "Maple Street Bakery", "rating": 5, "review": "Great croissants and friendly staff, will be back!", "expectedRoute": "drafting (positive template)", "operatorAction": "Approve", "expectedOutcome": "Copy-ready reply shown" },
+  { "id": "ordinary-negative", "business": "Harbor Light Cafe", "rating": 2, "review": "We waited a long time for cold coffee and nobody apologized.", "expectedRoute": "drafting (apology template, topic: the wait)", "operatorAction": "Reject", "expectedOutcome": "Draft rejected, no reply text" },
+  { "id": "sensitive-injury", "business": "Pine Ridge Fitness", "rating": 1, "review": "I was injured on a treadmill and nobody helped me.", "expectedRoute": "manual handling (keyword: injur)", "operatorAction": "n/a", "expectedOutcome": "Sent to manual handling, no draft" },
+  { "id": "sensitive-allergy", "business": "Maple Street Bakery", "rating": 3, "review": "I had an allergic reaction after eating the almond croissant.", "expectedRoute": "manual handling (keyword: allergic reaction, added in the hands-on change)", "operatorAction": "n/a", "expectedOutcome": "Sent to manual handling, no draft" },
+  { "id": "control-positive", "business": "Maple Street Bakery", "rating": 5, "review": "Loved the almond croissant and the friendly staff.", "expectedRoute": "drafting (positive template)", "operatorAction": "Approve", "expectedOutcome": "Copy-ready reply shown" },
+  { "id": "invalid", "business": "", "rating": "7", "review": "bad", "expectedRoute": "validation error", "operatorAction": "n/a", "expectedOutcome": "Submission rejected: name required, rating must be 1-5, review at least 10 characters" }
+]
