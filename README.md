@@ -33,43 +33,42 @@ Form intake · validation · conditional routing (If / Switch) · expression-bas
 
 ## Routing rules and limits
 
-Manual handling triggers when the review text **contains** any of (case-insensitive): `injur`, `hospital`, `food poisoning`, `discriminat`, `racist`, `harass`, `lawyer`, `lawsuit`, `allergic reaction`.
+Manual handling triggers when the review text **contains** any of the following. The **Needs Manual Handling?** node has **Ignore Case** enabled (stored as `caseSensitive: false` in the export), so `INJURED`, `Injured` and `injured` all match: `injur`, `hospital`, `food poisoning`, `discriminat`, `racist`, `harass`, `lawyer`, `lawsuit`, `allergic reaction`.
 
 Limitations: this is substring matching. It misses synonyms, misspellings, other languages, and implied claims; it can also match innocent text (for example "no injuries"). It is a first-pass filter for a demo, not a safety system, and an operator should still read every draft. The topic detector in the templates is similarly simple regex matching.
 
 ## Verification
 
-Run against a **clean n8n profile** importing the public JSON, in template mode, with a headless browser submitting the real form and approval pages. Branches were confirmed in the execution history.
+Run against a **clean n8n profile** importing the public JSON, in template mode, with a headless browser submitting the real form and approval pages. Branches were confirmed in the n8n execution history (the node sequence below is read from there).
 
 | Path | Sample input | Expected | Observed | Status |
 |---|---|---|---|---|
-| Ordinary, approved | Maple Street Bakery, 5, "Great croissants and friendly staff..." | Draft, then copy-ready text | Draft Positive Reply → Operator Approval → Show Copy-Ready Reply | Pass |
-| Ordinary, rejected | Harbor Light Cafe, 2, "We waited a long time..." | Draft, then rejection, no text | Draft Apology Reply → Operator Approval → Show Rejected Notice | Pass |
-| Sensitive complaint | Pine Ridge Fitness, 1, "I was injured on a treadmill..." | Manual handling | Needs Manual Handling? → Show Manual Handling Notice | Pass |
-| Sensitive (allergy) | Maple Street Bakery, 3, "I had an allergic reaction..." | Manual handling | Same as above | Pass |
-| Control after the change | Maple Street Bakery, 5, "Loved the almond croissant..." | Draft, approved | Drafting branch → Show Copy-Ready Reply | Pass |
-| Invalid submission | blank name, rating 7, review "bad" | Clear errors | "Business Name is required. Star Rating must be a whole number from 1 to 5 (you entered: 7). Review Text must be at least 10 characters." | Pass |
-| Optional LLM path | n/a | Draft from an LLM into the same approval step | **Not run.** No API key was available. The nodes ship disabled; choosing LLM mode shows a "not configured" page (that guard was verified). | **Unverified** |
+| Sensitive, capitalized | Pine Ridge Fitness, 1, "I was INJURED on a treadmill and nobody helped me." | Manual handling | Needs Manual Handling? → Show Manual Handling Notice (no draft node ran) | Pass |
+| Sensitive, mixed case | Pine Ridge Fitness, 1, "Injured myself on the rowing machine last week." | Manual handling | Same as above | Pass |
+| Sensitive allergy, capitalized | Maple Street Bakery, 2, "...an ALLERGIC REACTION after the almond croissant." | Manual handling | Same as above | Pass |
+| Sensitive allergy, mixed case | Maple Street Bakery, 3, "I had an Allergic Reaction after eating the almond croissant." | Manual handling | Same as above | Pass |
+| Positive control, approved | Maple Street Bakery, 5, "Loved the almond croissant and the friendly staff." | False branch, draft, then copy-ready text | Needs Manual Handling? (False) → Draft Positive Reply → Operator Approval → Show Copy-Ready Reply | Pass |
+| Ordinary, rejected | Harbor Light Cafe, 2, "We waited a long time for cold coffee and nobody apologized." | Draft, then rejection, no text | Draft Apology Reply → Operator Approval → Show Rejected Notice | Pass |
+| Invalid submission | blank name, rating 7, review "bad" | Clear errors | "Business Name is required. Star Rating must be a whole number from 1 to 5 (you entered: 7). Review Text must be at least 10 characters." (no routing or drafting ran) | Pass |
+| Optional LLM path | n/a | Draft from an LLM into the same approval step | **Not run.** No API key was available. The nodes ship disabled; choosing LLM mode shows a "not configured" page (that guard was verified earlier). | **Unverified** |
 
 ## Optional LLM path (unverified)
 
 `LLM Draft Reply` (Basic LLM Chain) and `OpenAI Chat Model (optional)` are **disabled** in the export, because an enabled node without a credential prevents publishing. To try it, enable both, attach your own OpenAI credential in n8n's credential store, and pick "LLM" in the form. The prompt treats the review as untrusted data inside delimiters, the model only produces text, and its output goes through the same operator approval. I have not executed this path, so treat it as a design sketch.
 
-## Hands-on change and export (done in the n8n editor)
+## Routing change and export (done in the n8n editor)
 
-After the baseline was built, I (the repo owner) made a routing change myself in the editor:
+After the baseline was built, I added the allergic-reaction routing rule in the n8n editor, tested the same review before and after the change, checked both branches with a positive control, and exported the updated workflow.
 
 - Added an OR condition to **Needs Manual Handling?** matching `allergic reaction`.
-- Ran a 3-star allergy review before the change (it reached draft approval; I rejected it) and after (it showed "Sent to manual handling").
-- Inspected the node's execution output: **True branch (1 item)** for the allergy review.
-- Ran a 5-star control review ("Loved the almond croissant and the friendly staff."): **False branch (1 item)**; approved the draft and got the copy-ready reply.
-- Exported the workflow from the editor. That export is [handson/my-export.json](handson/my-export.json), and the public [workflow JSON](workflow/replymasters-review-response.json) is a byte-for-byte copy of it.
+- Before the change a 3-star allergy review reached draft approval (I rejected it); after the change it showed "Sent to manual handling".
+- The node's execution output showed the **True branch** for the allergy review, and the 5-star control review ("Loved the almond croissant and the friendly staff.") took the **False branch**; I approved its draft and got the copy-ready reply.
+- Follow-up fix: the keyword matching was case-sensitive, so "Injured" or "Allergic reaction" with capital letters would have slipped past the filter. I turned on **Ignore Case** in that node's options (it applies to all nine conditions; the OR logic is unchanged) and re-tested capitalized and mixed-case versions of both phrases, the control, a rejection and invalid input (see Verification).
 
 The initial workflow structure and the verification harness were generated with Claude Code's help.
 
 ## Repository layout
 
 - `workflow/` importable n8n workflow
-- `handson/` the original editor export
 - `samples/` fictional reviews with expected routing
 - `docs/` editor screenshot
