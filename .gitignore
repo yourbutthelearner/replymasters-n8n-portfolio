@@ -5,3 +5,4 @@ scratch/
 *.log
 package-lock.json
 handson/
+.n8n-integ/

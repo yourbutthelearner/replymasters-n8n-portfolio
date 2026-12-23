@@ -50,11 +50,47 @@ Run against a **clean n8n profile** importing the public JSON, in template mode,
 | Positive control, approved | Maple Street Bakery, 5, "Loved the almond croissant and the friendly staff." | False branch, draft, then copy-ready text | Needs Manual Handling? (False) → Draft Positive Reply → Operator Approval → Show Copy-Ready Reply | Pass |
 | Ordinary, rejected | Harbor Light Cafe, 2, "We waited a long time for cold coffee and nobody apologized." | Draft, then rejection, no text | Draft Apology Reply → Operator Approval → Show Rejected Notice | Pass |
 | Invalid submission | blank name, rating 7, review "bad" | Clear errors | "Business Name is required. Star Rating must be a whole number from 1 to 5 (you entered: 7). Review Text must be at least 10 characters." (no routing or drafting ran) | Pass |
-| Optional LLM path | n/a | Draft from an LLM into the same approval step | **Not run.** No API key was available. The nodes ship disabled; choosing LLM mode shows a "not configured" page (that guard was verified earlier). | **Unverified** |
+| Optional LLM path | n/a | Draft from an LLM into the same approval step | **Not run.** No API key was available. The quickstart nodes ship disabled; choosing LLM mode shows a "not configured" page. See the integrations section for the model path. | **Unverified** |
 
-## Optional LLM path (unverified)
+## Optional integrations (AI drafting + Google Sheets logging)
 
-`LLM Draft Reply` (Basic LLM Chain) and `OpenAI Chat Model (optional)` are **disabled** in the export, because an enabled node without a credential prevents publishing. To try it, enable both, attach your own OpenAI credential in n8n's credential store, and pick "LLM" in the form. The prompt treats the review as untrusted data inside delimiters, the model only produces text, and its output goes through the same operator approval. I have not executed this path, so treat it as a design sketch.
+There are **two exports**. Pick one:
+
+| Goal | Import this file | Needs |
+|---|---|---|
+| Quickstart, no accounts, no keys | [workflow/replymasters-review-response.json](workflow/replymasters-review-response.json) | Nothing. The LLM nodes ship disabled. |
+| AI drafting and/or Sheets logging | [workflow/replymasters-review-response-integrations.json](workflow/replymasters-review-response-integrations.json) | An OpenAI-compatible model credential and a Google Sheets OAuth2 credential, both created in n8n's credential store. |
+
+Both exports share the same form path and webhook IDs, so publish only one at a time. The integrations export has a different workflow ID, so importing it does not overwrite the quickstart. n8n will not **publish** it until both credentials are attached (a node with a missing credential blocks publishing), so do the setup below first.
+
+### What the integrations export adds
+
+- **AI drafting:** `LLM Draft Reply` (Basic LLM Chain) and `OpenAI Chat Model` are enabled. Choosing "LLM" in the form drafts with the model, then the draft goes to the same **Operator Approval** step. Template mode is unchanged and posting stays manual. Sensitive reviews are routed to manual handling *before* the drafting-mode check, so they never reach the model. If the model call fails or returns nothing, the form shows "LLM drafting is unavailable" instead of sending an empty draft.
+- **Sheets logging:** valid reviews only (validation failures never reach a log node). Three Google Sheets nodes (`Log Manual Handling`, `Log Approved`, `Log Rejected`) write one row per execution with the columns `Execution ID`, `Timestamp`, `Business`, `Rating`, `Review Text`, `Outcome` (`manual handling`, `approved` or `rejected`). They use **Append or Update Row matched on `Execution ID`**, so a re-run of the same logging step for the same execution updates its row instead of adding a second one. Values are written `RAW`, so a review starting with `=` is stored as text, not a formula.
+- **Failure handling:** each Sheets node retries once, then uses its error output. The error branch runs an **Execution Data** node that tags the execution `sheetsLogging = FAILED` (filterable in the Executions list; the failed node also shows its error in the execution view). The operator still sees the normal form result page. The execution itself shows as *Success*, so check the tag or the node error rather than the status column.
+
+### Setup
+
+1. In n8n, **Credentials → Create → OpenAI** (or point the Base URL at any OpenAI-compatible endpoint you are authorized to use) and paste your key. To use another provider, replace the `OpenAI Chat Model` sub-node with that provider's chat model node.
+2. Create a Google spreadsheet used only for testing. Rename a tab to `Review Log` and put these headers in row 1: `Execution ID`, `Timestamp`, `Business`, `Rating`, `Review Text`, `Outcome`.
+3. **Credentials → Create → Google Sheets OAuth2 API**, follow n8n's "Sign in with Google" flow, and approve the Sheets/Drive consent screen with the Google account that owns the test sheet.
+4. Import the integrations export, open each of the three `Log ...` nodes, choose the credential and replace `YOUR_TEST_SPREADSHEET_ID` with your sheet's ID. Open `OpenAI Chat Model` and choose its credential. Then publish.
+5. Submit the fictional reviews in [samples/sample-reviews.json](samples/sample-reviews.json). Each valid review should add one row.
+
+### Integration verification (what was and was not run)
+
+Run in an isolated local profile on n8n 2.49.9, with fictional data only.
+
+| Check | Result |
+|---|---|
+| Integrations export imports into a clean profile with no credentials | **Pass.** Publishing is refused with "Missing required credential: googleSheetsOAuth2Api", as documented. |
+| LLM mode: model draft reaches Operator Approval, then approve and reject | **Pass against a local mock** OpenAI-compatible endpoint (canned fictional reply), not a real model. Approve showed the copy-ready text; reject showed "Draft rejected". |
+| Sensitive review in LLM mode ("...ALLERGIC REACTION...") | **Pass.** Went straight to manual handling; the mock endpoint's request log has no request containing the review. |
+| Template mode, approve and reject, with the integrations export | **Pass.** Same results as the quickstart. |
+| Invalid submission | **Pass.** Same validation message; no log node ran. |
+| Sheets node fails (deliberately invalid Google credential) | **Pass.** Form result page still shown for manual handling and approved paths; execution tagged `sheetsLogging = FAILED`; node error visible. |
+| **Real model call** | **Not run.** No model credential was available on the test machine. **Unverified.** |
+| **Rows written to a real Google Sheet, one row per outcome, no duplicate on re-run** | **Not run.** Needs Google OAuth consent. **Unverified.** The node configuration is built to the n8n Google Sheets node's documented Append-or-Update behavior, but I have not seen a row written. |
 
 ## Routing change and export (done in the n8n editor)
 
@@ -69,6 +105,6 @@ The initial workflow structure and the verification harness were generated with 
 
 ## Repository layout
 
-- `workflow/` importable n8n workflow
+- `workflow/` importable n8n workflows (credential-free quickstart, plus the integrations export)
 - `samples/` fictional reviews with expected routing
 - `docs/` editor screenshot
